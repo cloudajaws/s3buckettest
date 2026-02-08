@@ -1,0 +1,70 @@
+pipeline {
+    agent any
+
+    environment {
+        TERRAFORM_DIR = "/root/s3-terraform" // Terraform directory on the Jenkins server
+    }
+
+    stages {
+        stage('Checkout Code') {
+            steps {
+                // Clone the GitHub repository
+                git branch: 'main',
+                    url: 'https://github.com/cloudajaws/s3buckettest.git',
+                    credentialsId: 'github-creds' // Replace with your GitHub credentials ID
+            }
+        }
+
+        stage('Terraform Init') {
+            steps {
+                dir("${TERRAFORM_DIR}") {
+                    withCredentials([usernamePassword(
+                        credentialsId: 'aws-credentials', // AWS credentials ID in Jenkins
+                        usernameVariable: 'AWS_ACCESS_KEY_ID',
+                        passwordVariable: 'AWS_SECRET_ACCESS_KEY'
+                    )]) {
+                        sh 'terraform init'
+                    }
+                }
+            }
+        }
+
+        stage('Terraform Plan') {
+            steps {
+                dir("${TERRAFORM_DIR}") {
+                    withCredentials([usernamePassword(
+                        credentialsId: 'aws-credentials',
+                        usernameVariable: 'AWS_ACCESS_KEY_ID',
+                        passwordVariable: 'AWS_SECRET_ACCESS_KEY'
+                    )]) {
+                        sh 'terraform plan -out=tfplan'
+                    }
+                }
+            }
+        }
+
+        stage('Terraform Apply') {
+            steps {
+                dir("${TERRAFORM_DIR}") {
+                    withCredentials([usernamePassword(
+                        credentialsId: 'aws-credentials',
+                        usernameVariable: 'AWS_ACCESS_KEY_ID',
+                        passwordVariable: 'AWS_SECRET_ACCESS_KEY'
+                    )]) {
+                        sh 'terraform apply -auto-approve tfplan'
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'S3 Bucket created successfully via Terraform!'
+        }
+        failure {
+            echo 'Terraform apply failed!'
+        }
+    }
+}
+

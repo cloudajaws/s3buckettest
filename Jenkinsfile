@@ -2,7 +2,9 @@ pipeline {
     agent any
 
     environment {
-        AWS_DEFAULT_REGION = "us-west-2"
+        // Jenkins workspace where repo is cloned
+        TERRAFORM_DIR = "${WORKSPACE}"
+        AWS_DEFAULT_REGION = "us-west-2"   // change if needed
     }
 
     stages {
@@ -17,56 +19,59 @@ pipeline {
 
         stage('Terraform Init') {
             steps {
-                withCredentials([
-                    usernamePassword(
+                dir("${TERRAFORM_DIR}") {
+                    withCredentials([usernamePassword(
                         credentialsId: 'aws-credentials',
                         usernameVariable: 'AWS_ACCESS_KEY_ID',
                         passwordVariable: 'AWS_SECRET_ACCESS_KEY'
-                    )
-                ]) {
-                    sh '''
-                        terraform --version
-                        terraform init
-                    '''
+                    )]) {
+                        sh '''
+                          terraform init
+                        '''
+                    }
                 }
             }
         }
 
         stage('Terraform Plan') {
             steps {
-                withCredentials([
-                    usernamePassword(
+                dir("${TERRAFORM_DIR}") {
+                    withCredentials([usernamePassword(
                         credentialsId: 'aws-credentials',
                         usernameVariable: 'AWS_ACCESS_KEY_ID',
                         passwordVariable: 'AWS_SECRET_ACCESS_KEY'
-                    )
-                ]) {
-                    sh 'terraform plan'
+                    )]) {
+                        sh '''
+                          terraform plan -out=tfplan
+                        '''
+                    }
                 }
             }
         }
 
         stage('Terraform Apply') {
             steps {
-                withCredentials([
-                    usernamePassword(
+                dir("${TERRAFORM_DIR}") {
+                    withCredentials([usernamePassword(
                         credentialsId: 'aws-credentials',
                         usernameVariable: 'AWS_ACCESS_KEY_ID',
                         passwordVariable: 'AWS_SECRET_ACCESS_KEY'
-                    )
-                ]) {
-                    sh 'terraform apply -auto-approve'
+                    )]) {
+                        sh '''
+                          terraform apply -auto-approve tfplan
+                        '''
+                    }
                 }
             }
         }
     }
 
     post {
-        failure {
-            echo '❌ Terraform apply failed!'
-        }
         success {
-            echo '✅ Terraform applied successfully!'
+            echo '✅ S3 bucket created successfully using Terraform!'
+        }
+        failure {
+            echo '❌ Terraform pipeline failed'
         }
     }
 }

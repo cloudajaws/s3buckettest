@@ -2,56 +2,71 @@ pipeline {
     agent any
 
     environment {
-        TERRAFORM_DIR = "/root/s3-terraform" // Terraform directory on the Jenkins server
-        AWS_REGION    = "us-west-2"          // Change if needed
+        AWS_DEFAULT_REGION = "us-west-2"
     }
 
     stages {
+
         stage('Checkout Code') {
             steps {
                 git branch: 'main',
                     url: 'https://github.com/cloudajaws/s3buckettest.git',
-                    credentialsId: 'github-creds' // Replace with your GitHub credentials ID
+                    credentialsId: 'github-creds'
             }
         }
 
         stage('Terraform Init') {
             steps {
-                dir("${TERRAFORM_DIR}") {
-                    withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
-                        sh 'terraform init'
-                    }
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'aws-credentials',
+                        usernameVariable: 'AWS_ACCESS_KEY_ID',
+                        passwordVariable: 'AWS_SECRET_ACCESS_KEY'
+                    )
+                ]) {
+                    sh '''
+                        terraform --version
+                        terraform init
+                    '''
                 }
             }
         }
 
         stage('Terraform Plan') {
             steps {
-                dir("${TERRAFORM_DIR}") {
-                    withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
-                        sh 'terraform plan -out=tfplan'
-                    }
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'aws-credentials',
+                        usernameVariable: 'AWS_ACCESS_KEY_ID',
+                        passwordVariable: 'AWS_SECRET_ACCESS_KEY'
+                    )
+                ]) {
+                    sh 'terraform plan'
                 }
             }
         }
 
         stage('Terraform Apply') {
             steps {
-                dir("${TERRAFORM_DIR}") {
-                    withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
-                        sh 'terraform apply -auto-approve tfplan'
-                    }
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'aws-credentials',
+                        usernameVariable: 'AWS_ACCESS_KEY_ID',
+                        passwordVariable: 'AWS_SECRET_ACCESS_KEY'
+                    )
+                ]) {
+                    sh 'terraform apply -auto-approve'
                 }
             }
         }
     }
 
     post {
-        success {
-            echo '✅ S3 Bucket created successfully via Terraform!'
-        }
         failure {
             echo '❌ Terraform apply failed!'
+        }
+        success {
+            echo '✅ Terraform applied successfully!'
         }
     }
 }
